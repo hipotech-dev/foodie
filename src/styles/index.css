@@ -1,0 +1,16 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body { @apply bg-bg font-sans text-ink antialiased; -webkit-tap-highlight-color: transparent; }
+  h1, h2, h3 { @apply font-medium tracking-tight; }
+  :focus-visible { @apply outline outline-2 outline-offset-2 outline-ink; }
+}
+@layer components {
+  .card { @apply rounded-3xl bg-card p-4 shadow-soft; }
+  .btn { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-black px-6 font-medium text-white transition active:scale-[0.98] disabled:bg-off; }
+  .btn-ghost { @apply inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-card px-4 text-sm font-medium transition active:scale-[0.98] disabled:text-off; }
+  .field { @apply w-full rounded-2xl border border-line bg-card px-4 py-3 text-base; }
+  .muted { @apply text-sm text-muted; }
+}

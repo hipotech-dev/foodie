@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: pp, POSTGRES_PASSWORD: "${DB_PASSWORD:?set DB_PASSWORD}", POSTGRES_DB: platepack }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "pp", "-d", "platepack"], interval: 3s, retries: 20 }
+  app:
+    build: .
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://pp:${DB_PASSWORD}@db:5432/platepack
+      APP_SECRET: ${APP_SECRET:?set APP_SECRET}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    ports: ["127.0.0.1:4000:4000"]
+    volumes: [uploads:/data/uploads]
+volumes: { pgdata: {}, uploads: {} }
