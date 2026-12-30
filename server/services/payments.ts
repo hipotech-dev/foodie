@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db, schema as s } from '../db/index.ts';
-import { HttpError } from '../lib/http.ts';
+import { db, schema as s } from '../db/index.js';
+import { HttpError } from '../lib/http.js';
 
 // Payment stays unpaid/pending until staff confirm it or a signed webhook reports success.
 export async function initializePayment(orderId: number, key: string) {

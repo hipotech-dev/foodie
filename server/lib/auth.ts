@@ -1,9 +1,9 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { and, eq, gt } from 'drizzle-orm';
-import { db, schema as s } from '../db/index.ts';
-import { env } from './env.ts';
-import { HttpError } from './http.ts';
+import { db, schema as s } from '../db/index.js';
+import { env } from './env.js';
+import { HttpError } from './http.js';
 
 export const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 export const hmac = (secret: string, v: string | Buffer) => createHmac('sha256', secret).update(v).digest('hex');

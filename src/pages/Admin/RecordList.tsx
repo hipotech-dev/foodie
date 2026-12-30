@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '../../services/api';
+import { shrinkImage } from '../../utils/image';
 import { Confirm } from '../../components/ui';
 
 export interface Field { name: string; label: string; type?: 'text' | 'number' | 'money' | 'bool' | 'select' | 'image' | 'date'; options?: [string | number, string][]; optional?: boolean; numeric?: boolean; def?: unknown }
@@ -28,7 +29,7 @@ function Editor({ resource, fields, row, fixed, onSaved, onCancel }: { resource:
   async function upload(name: string, file?: File) {
     if (!file) return;
     const form = new FormData();
-    form.append('image', file);
+    form.append('image', await shrinkImage(file), 'photo.jpg');
     setBusy(true);
     try { set(name, (await api<{ url: string }>('/admin/upload', { method: 'POST', body: form })).url); setError(''); }
     catch (e) { setError((e as Error).message); }

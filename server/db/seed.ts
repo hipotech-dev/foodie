@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 if (existsSync('.env')) process.loadEnvFile('.env');
-const { db, pool, schema: s } = await import('./index.ts');
+const { db, pool, schema: s } = await import('./index.js');
 
 export async function seed(adminPassword: string, adminEmail = 'admin@example.com') {
   if ((await db.select().from(s.restaurants)).length) return false;
@@ -12,7 +12,7 @@ export async function seed(adminPassword: string, adminEmail = 'admin@example.co
   await db.insert(s.restaurantLocations).values({ restaurantId: r.id, name: 'Main kitchen', address: 'Set your address' });
   await db.insert(s.users).values({ email: adminEmail, name: 'Owner', role: 'admin', passwordHash: await bcrypt.hash(adminPassword, 12) });
   await db.insert(s.deliveryFees).values([{ area: 'Central', fee: 15000, etaMinutes: 20 }, { area: 'Westlands', fee: 20000, etaMinutes: 30 }, { area: 'Kilimani', fee: 25000, etaMinutes: 35 }]);
-  await db.insert(s.promotions).values({ code: 'WELCOME10', type: 'percent', value: 10, minSubtotal: 50000 });
+  await db.insert(s.promotions).values({ code: 'WELCOME10', type: 'percent', value: 10, minSubtotal: 50000, active: false });
   const [mains, grills] = await db.insert(s.categories).values([{ name: 'Mains', sort: 1 }, { name: 'From the grill', sort: 2 }]).returning();
   const [sides, drinks, sauces] = await db.insert(s.customizationGroups).values([
     { name: 'Sides', kind: 'side' as const, sort: 1 }, { name: 'Drinks', kind: 'drink' as const, sort: 2 }, { name: 'Sauces', kind: 'sauce' as const, sort: 3 }]).returning();
@@ -45,9 +45,18 @@ export async function seed(adminPassword: string, adminEmail = 'admin@example.co
 }
 
 if (process.argv[1]?.endsWith('seed.ts')) {
-  const password = process.env.ADMIN_PASSWORD || randomBytes(9).toString('base64url');
-  const email = process.env.ADMIN_EMAIL || 'admin@example.com';
-  const done = await seed(password, email);
-  console.log(done ? `Seeded. Admin: ${email}  Password: ${password}` : 'Already seeded, nothing changed.');
+  const given = process.env.ADMIN_PASSWORD;
+  // Hosted builds keep logs, so never generate or print a password there.
+  if (process.env.VERCEL && (!given || given.length < 10)) {
+    if (!(await db.select().from(s.restaurants)).length) {
+      console.error('Set ADMIN_PASSWORD (10+ characters) in the Vercel environment variables, then redeploy.');
+      process.exitCode = 1;
+    }
+  } else {
+    const password = given || randomBytes(9).toString('base64url');
+    const email = (process.env.ADMIN_EMAIL || 'admin@example.com').toLowerCase();
+    const done = await seed(password, email);
+    console.log(!done ? 'Already seeded, nothing changed.' : given ? `Seeded. Admin: ${email}` : `Seeded. Admin: ${email}  Password: ${password}`);
+  }
   await pool.end();
 }

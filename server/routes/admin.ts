@@ -1,17 +1,15 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
-import path from 'node:path';
 import multer from 'multer';
 import sharp from 'sharp';
 import bcrypt from 'bcryptjs';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db, schema as s } from '../db/index.ts';
-import { handle, HttpError } from '../lib/http.ts';
-import { requireRole } from '../lib/auth.ts';
-import { env } from '../lib/env.ts';
-import { getOrders, setStatus } from '../services/orders.ts';
+import { db, schema as s } from '../db/index.js';
+import { handle, HttpError } from '../lib/http.js';
+import { requireRole } from '../lib/auth.js';
+import { saveImage } from '../lib/storage.js';
+import { getOrders, setStatus } from '../services/orders.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireRole('admin', 'staff'));
@@ -42,7 +40,7 @@ const text = z.string().trim().min(1).max(200);
 const money = z.number().int().min(0).max(100_000_000);
 const count = z.number().int().min(0).max(100);
 const ref = z.number().int().positive();
-const image = z.string().regex(/^\/uploads\/[\w-]+\.webp$/).nullable();
+const image = z.string().regex(/^(\/uploads\/|https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/)[\w-]+\.webp$/i).nullable();
 const resources = {
   categories: [s.categories, z.object({ name: text, sort: count.default(0), active: z.boolean().default(true) })],
   products: [s.products, z.object({ categoryId: ref, name: text, description: z.string().max(500).default(''), image: image.optional(),
@@ -78,15 +76,16 @@ adminRouter.get('/catalog', handle(async () => {
   return out;
 }));
 
-adminRouter.post('/upload', multer({ limits: { fileSize: 8 * 1024 * 1024, files: 1 } }).single('image'), handle(async (req) => {
+adminRouter.post('/upload', multer({ limits: { fileSize: 4 * 1024 * 1024, files: 1 } }).single('image'), handle(async (req) => {
   if (!req.file) throw new HttpError(400, 'NO_FILE', 'Choose an image');
   const id = randomUUID();
-  await mkdir(env.uploadDir, { recursive: true });
+  const sizes = [400, 1000];
+  let files: Buffer[];
   try {
-    for (const w of [400, 1000])
-      await sharp(req.file.buffer).rotate().resize(w, w, { fit: 'cover' }).webp({ quality: 82 }).toFile(path.join(env.uploadDir, `${id}-${w}.webp`));
+    files = await Promise.all(sizes.map((w) => sharp(req.file!.buffer).rotate().resize(w, w, { fit: 'cover' }).webp({ quality: 82 }).toBuffer()));
   } catch { throw new HttpError(400, 'BAD_IMAGE', 'That file is not a readable image'); }
-  return { url: `/uploads/${id}-1000.webp` };
+  const urls = await Promise.all(sizes.map((w, i) => saveImage(`${id}-${w}.webp`, files[i])));
+  return { url: urls[1] };
 }));
 
 adminRouter.put('/stock', handle(async (req, res) => {

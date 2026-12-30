@@ -1,5 +1,5 @@
 // Single source of pricing truth: the server is authoritative, the client uses it for instant preview.
-import type { LineConfig, PricedChoice, PricedLine, Product, Rule } from './types.ts';
+import type { LineConfig, PricedChoice, PricedLine, Product, Rule } from './types.js';
 
 export const MAX_LINE_QTY = 20;
 

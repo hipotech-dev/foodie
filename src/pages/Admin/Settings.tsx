@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '../../services/api';
+import { shrinkImage } from '../../utils/image';
 import type { Row } from './RecordList';
 
 export function Settings({ restaurant: r, reload }: { restaurant: Row; reload: () => void }) {
@@ -15,9 +16,7 @@ export function Settings({ restaurant: r, reload }: { restaurant: Row; reload: (
   }
   async function hero(file?: File) {
     if (!file) return;
-    const form = new FormData();
-    form.append('image', file);
-    run(async () => { const { url } = await api<{ url: string }>('/admin/upload', { method: 'POST', body: form }); await api('/admin/settings', { method: 'PATCH', body: { heroImage: url } }); }, 'Home photo updated');
+    run(async () => { const form = new FormData(); form.append('image', await shrinkImage(file), 'photo.jpg'); const { url } = await api<{ url: string }>('/admin/upload', { method: 'POST', body: form }); await api('/admin/settings', { method: 'PATCH', body: { heroImage: url } }); }, 'Home photo updated');
   }
   function addUser(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

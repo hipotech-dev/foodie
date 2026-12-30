@@ -1,11 +1,11 @@
 import { and, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db, schema as s } from '../db/index.ts';
-import { discountFor, orderTotal, priceLine } from '../../shared/pricing.ts';
-import type { LineConfig, Menu, PricedLine } from '../../shared/types.ts';
-import { HttpError } from '../lib/http.ts';
-import { sha256 } from '../lib/auth.ts';
-import { loadMenu } from './menu.ts';
+import { db, schema as s } from '../db/index.js';
+import { discountFor, orderTotal, priceLine } from '../../shared/pricing.js';
+import type { LineConfig, Menu, PricedLine } from '../../shared/types.js';
+import { HttpError } from '../lib/http.js';
+import { sha256 } from '../lib/auth.js';
+import { loadMenu } from './menu.js';
 
 const int = z.number().int().positive();
 export const lineSchema = z.object({

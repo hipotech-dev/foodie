@@ -115,3 +115,15 @@ describe('admin', () => {
     await request(app).get(up.body.data.url).expect(200);
   });
 });
+
+describe('shared rate limit store', () => {
+  it('counts across instances and resets after the window', async () => {
+    const { pgStore } = await import('../../server/lib/rateStore');
+    const a = pgStore('t:'), b = pgStore('t:');
+    for (const s of [a, b]) s.init!({ windowMs: 300 } as never);
+    expect((await a.increment('ip')).totalHits).toBe(1);
+    expect((await b.increment('ip')).totalHits).toBe(2);
+    await new Promise((r) => setTimeout(r, 350));
+    expect((await a.increment('ip')).totalHits).toBe(1);
+  });
+});

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-const prod = process.env.NODE_ENV === 'production';
+const prod = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
 if (prod && !process.env.APP_SECRET) throw new Error('APP_SECRET is required in production');
 export const env = {
   prod,

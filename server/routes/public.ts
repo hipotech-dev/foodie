@@ -3,16 +3,18 @@ import rateLimit from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { db, schema as s } from '../db/index.ts';
-import { handle, HttpError } from '../lib/http.ts';
-import { currentUser, hmac, orderToken, requireRole, safeEqual, sha256, startSession } from '../lib/auth.ts';
-import { env } from '../lib/env.ts';
-import { loadMenu } from '../services/menu.ts';
-import { cartSchema, createOrder, getOrders, orderSchema, quote } from '../services/orders.ts';
-import { applyWebhook, initializePayment, webhookSchema } from '../services/payments.ts';
+import { db, schema as s } from '../db/index.js';
+import { handle, HttpError } from '../lib/http.js';
+import { currentUser, hmac, orderToken, requireRole, safeEqual, sha256, startSession } from '../lib/auth.js';
+import { env } from '../lib/env.js';
+import { pgStore } from '../lib/rateStore.js';
+import { loadMenu } from '../services/menu.js';
+import { cartSchema, createOrder, getOrders, orderSchema, quote } from '../services/orders.js';
+import { applyWebhook, initializePayment, webhookSchema } from '../services/payments.js';
 
 export const publicRouter = Router();
-const limit = (max: number, mins: number) => rateLimit({
+const limit = (name: string, max: number, mins: number) => rateLimit({
+  store: pgStore(`${name}:`),
   windowMs: mins * 60_000, limit: env.test ? 10_000 : max,
   message: { error: { code: 'RATE_LIMITED', message: 'Too many attempts. Try again shortly.' } },
 });
@@ -50,7 +52,7 @@ publicRouter.post('/cart/validate', handle(async (req) => {
   return q;
 }));
 
-publicRouter.post('/orders', limit(20, 10), handle(async (req, res) => {
+publicRouter.post('/orders', limit('orders', 20, 10), handle(async (req, res) => {
   const key = keyOf(req.get('idempotency-key'));
   const input = orderSchema.parse(req.body);
   const user = await currentUser(req);
@@ -65,7 +67,7 @@ publicRouter.get('/orders/:id/status', handle(async (req) => {
   return { status: o.status, paymentStatus: o.paymentStatus };
 }));
 
-publicRouter.post('/payments/initialize', limit(20, 10), handle(async (req) => {
+publicRouter.post('/payments/initialize', limit('payments', 20, 10), handle(async (req) => {
   const key = keyOf(req.get('idempotency-key'));
   const { orderId } = z.object({ orderId: z.number().int() }).parse(req.body);
   await ownedOrder(String(orderId), req.get('x-order-token'));
@@ -79,7 +81,7 @@ publicRouter.post('/payments/webhook', handle(async (req) => {
 }));
 
 const creds = z.object({ email: z.string().email().toLowerCase(), password: z.string().min(8).max(100) });
-publicRouter.post('/auth/register', limit(10, 15), handle(async (req, res) => {
+publicRouter.post('/auth/register', limit('register', 10, 15), handle(async (req, res) => {
   const b = creds.extend({ name: z.string().trim().min(2).max(80) }).parse(req.body);
   const [u] = await db.insert(s.users).values({ email: b.email, name: b.name, passwordHash: await bcrypt.hash(b.password, 12) }).returning();
   await startSession(res, u.id);
@@ -87,7 +89,7 @@ publicRouter.post('/auth/register', limit(10, 15), handle(async (req, res) => {
   return { id: u.id, name: u.name, role: u.role };
 }));
 const DUMMY = bcrypt.hashSync('timing-equaliser', 12);
-publicRouter.post('/auth/login', limit(10, 15), handle(async (req, res) => {
+publicRouter.post('/auth/login', limit('login', 10, 15), handle(async (req, res) => {
   const b = creds.parse(req.body);
   const [u] = await db.select().from(s.users).where(eq(s.users.email, b.email));
   if (!(await bcrypt.compare(b.password, u?.passwordHash ?? DUMMY)) || !u)

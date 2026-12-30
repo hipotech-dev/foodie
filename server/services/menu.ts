@@ -1,7 +1,7 @@
 import { asc } from 'drizzle-orm';
-import { db, schema as s } from '../db/index.ts';
-import type { Menu, Product } from '../../shared/types.ts';
-import { HttpError } from '../lib/http.ts';
+import { db, schema as s } from '../db/index.js';
+import type { Menu, Product } from '../../shared/types.js';
+import { HttpError } from '../lib/http.js';
 
 type Exec = Pick<typeof db, 'select'>;
 

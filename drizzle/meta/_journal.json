@@ -8,6 +8,13 @@
       "when": 1798616850426,
       "tag": "0000_wandering_triathlon",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798618180186,
+      "tag": "0001_lethal_morlun",
+      "breakpoints": true
     }
   ]
 }

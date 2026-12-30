@@ -15,6 +15,17 @@ Mobile-first food ordering app: React, TypeScript, Vite, Tailwind, Framer Motion
     docker compose exec app npm run db:seed
 Put an HTTPS reverse proxy in front of port 4000. Sign-in cookies require HTTPS in production.
 
+## Deploy on Vercel
+1. Import this repository at vercel.com/new (commercial use needs the Pro plan).
+2. In the project's Storage section add a Postgres database (Neon, Frankfurt region) and a **public** Blob store.
+3. Add environment variables: `APP_SECRET` (32+ random characters), `ADMIN_EMAIL`, `ADMIN_PASSWORD` (10+ characters).
+   `DATABASE_URL` and the Blob variables are added by the storage connections.
+4. Redeploy. The build runs migrations and, on an empty database, adds the sample menu.
+5. Sign in at `/admin`. Turn off "Accepting orders" until your real menu is in.
+
+Functions run in Frankfurt (`fra1` in vercel.json); keep the database in the same region.
+Preview deployments use whatever database their environment variables point to.
+
 ## Tests
     npm test                   # unit + integration. WIPES the database in TEST_DATABASE_URL
     npm run build && ADMIN_PASSWORD=<yours> npm run test:e2e
@@ -45,7 +56,7 @@ A gateway adapter must call payments/webhook with an `x-signature` header
 - Food photography: upload in Admin (Meals, Add-ons, Settings).
 - Live payment provider (for example M-Pesa STK push).
 - Customer sign-in screens and server-side cart sync (the account API exists).
-- Images are on local disk, not object storage or a CDN. Redis is not used.
+- Without a Blob store (Docker, local), images are on local disk. Redis is not used.
 - Hosting, HTTPS and off-site backups.
 - Single restaurant and kitchen.
 - Testing on real iPhone, Android, Firefox, Safari and tablets.

@@ -8,6 +8,9 @@ export const payStatus = pgEnum('payment_status', ['unpaid', 'pending', 'paid', 
 const id = () => serial('id').primaryKey();
 const created = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
+export const rateLimits = pgTable('rate_limits', {
+  key: text('key').primaryKey(), hits: integer('hits').notNull(), resetAt: timestamp('reset_at', { withTimezone: true }).notNull(),
+});
 export const users = pgTable('users', {
   id: id(), email: text('email').notNull().unique(), passwordHash: text('password_hash').notNull(),
   name: text('name').notNull(), role: role('role').notNull().default('customer'), createdAt: created(),
