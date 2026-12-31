@@ -16,6 +16,7 @@ export function MealCard({ p, currency }: { p: Product; currency: string }) {
           <p><span className="font-medium">From {money(from, currency)}</span>{p.prepMinutes ? <span className="muted"> · {p.prepMinutes} min</span> : null}</p>
           <span aria-hidden className="grid h-9 w-9 place-items-center rounded-full bg-black text-white">+</span>
         </div>
+        <p className="muted">{[p.portions.length > 1 ? `${p.portions.length} plate sizes` : '', p.dietary].filter(Boolean).join(' · ')}</p>
         {!p.available && <p className="muted">Sold out</p>}
       </div>
     </motion.article>

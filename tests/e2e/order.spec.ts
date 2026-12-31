@@ -84,10 +84,76 @@ test('order two meals, edit one, check out and verify the stored order', async (
   await page.getByLabel('Password').fill(process.env.ADMIN_PASSWORD!);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText(data.order.number)).toBeVisible();
-  await page.getByRole('button', { name: 'Mark preparing' }).first().click();
-  await expect(page.getByText(`${data.order.number} · Preparing`)).toBeVisible();
+  await page.locator('article').filter({ hasText: data.order.number }).getByRole('button', { name: 'Manage' }).click();
+  await page.getByRole('button', { name: 'Mark confirmed' }).click();
+  await page.getByRole('button', { name: 'Mark preparing' }).click();
+  await expect(page.getByRole('heading', { name: `${data.order.number} · Preparing` })).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm payment received' }).click();
+  await expect(page.getByRole('heading', { name: 'Record a refund' })).toBeVisible();
+  await page.getByLabel('Refund amount').fill('100');
+  await page.getByLabel('Refund reason').fill('Missing drink');
+  await page.getByRole('button', { name: 'Record refund' }).click();
+  await expect(page.getByText(/Refund .*Missing drink/)).toBeVisible();
+  await shot('13-admin-order');
+
+  // Every admin tab renders against the real API.
+  for (const [tab, proof] of [['Overview', 'Best sellers'], ['Kitchen', data.order.number], ['Stock', 'Recent movements'], ['Reports', 'Payment methods'], ['Team', 'Add a team account'], ['Settings', 'Opening hours']]) {
+    await page.getByRole('navigation').getByRole('button', { name: tab, exact: true }).click();
+    await expect(page.getByText(proof, { exact: false }).first()).toBeVisible();
+    await shot(`14-admin-${tab}`);
+  }
+  // The same tabs must fit a phone without sideways scrolling.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const tab of ['Orders', 'Overview', 'Kitchen', 'Meals', 'Add-ons', 'Stock', 'Delivery', 'Reports', 'Team', 'Settings']) {
+    await page.getByRole('navigation').getByRole('button', { name: tab, exact: true }).click();
+    await page.waitForTimeout(500);
+    await shot(`18-phone-${tab}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), tab).toBeLessThanOrEqual(0);
+  }
+  const csvLink = await page.request.get('/api/v1/admin/reports/export.csv');
+  expect(csvLink.ok()).toBe(true);
+  expect(await csvLink.text()).toContain('"Period","Orders"');
+  await page.getByLabel('Offer pickup').check();
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
   await page.getByRole('button', { name: 'Meals' }).click();
   await expect(page.getByText('Plate sizes').or(page.getByText('Configure sizes'))).toBeVisible();
   await shot('12-admin');
+  expect(errors).toEqual([]);
+});
+
+test('a customer registers, orders for pickup, tracks, cancels and reorders', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const shot = (n: string) => process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${n}.png`, fullPage: true }) : null;
+
+  await page.goto('/account');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByLabel('Name').fill('Baraka Test');
+  await page.getByLabel('Email').fill(`baraka${Date.now()}@example.com`);
+  await page.getByLabel(/^Password/).fill('a-long-password-1');
+  await page.locator('form').getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Hello, Baraka' })).toBeVisible();
+  await shot('15-account');
+
+  await page.goto('/menu');
+  await page.getByRole('link', { name: 'Customise Beef Pilau' }).click();
+  await page.getByText('Quarter Plate').click();
+  await page.getByRole('link', { name: /^Customise/ }).click();
+  await page.getByRole('button', { name: 'More Vegetables' }).click();
+  await page.getByRole('button', { name: /^Pack it/ }).click();
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await page.goto('/checkout');
+  await page.getByRole('button', { name: 'I will collect' }).click();
+  await page.getByLabel('Phone number').fill('0700 111 222');
+  await shot('16-checkout-pickup');
+  await page.getByRole('button', { name: 'Place order' }).click();
+  await expect(page.getByRole('button', { name: /Cancel order/ })).toBeVisible();
+  await shot('17-tracking');
+  await page.getByRole('button', { name: /Cancel order/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel order' }).click();
+  await expect(page.getByText('Cancelled').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Order these again' }).click();
+  await expect(page.locator('article')).toHaveCount(1);
   expect(errors).toEqual([]);
 });

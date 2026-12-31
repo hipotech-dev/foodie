@@ -5,8 +5,12 @@ import { RecordList, type Field, type Row } from './RecordList';
 import { Orders } from './Orders';
 import { Reports } from './Reports';
 import { Settings } from './Settings';
+import { Overview } from './Overview';
+import { Kitchen } from './Kitchen';
+import { Stock } from './Stock';
+import { Team } from './Team';
 
-interface User { name: string; role: string }
+interface User { id: number; name: string; role: string }
 
 export default function Admin() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
@@ -32,8 +36,8 @@ export default function Admin() {
 
 function Dashboard({ user, signOut }: { user: User; signOut: () => void }) {
   const admin = user.role === 'admin';
-  const tabs = admin ? ['Orders', 'Meals', 'Add-ons', 'Delivery', 'Reports', 'Settings'] : ['Orders'];
-  const [tab, setTab] = useState('Orders');
+  const tabs = admin ? ['Orders', 'Overview', 'Kitchen', 'Meals', 'Add-ons', 'Stock', 'Delivery', 'Reports', 'Team', 'Settings'] : user.role === 'staff' ? ['Orders', 'Kitchen'] : ['Kitchen'];
+  const [tab, setTab] = useState(tabs[0]);
   const [data, setData] = useState<Row | null>(null);
   const [error, setError] = useState('');
   const reload = useCallback(() => {
@@ -43,14 +47,18 @@ function Dashboard({ user, signOut }: { user: User; signOut: () => void }) {
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4">
-      <header className="flex items-center justify-between"><h1 className="text-xl">Admin</h1><button className="btn-ghost" onClick={signOut}>Sign out</button></header>
-      <nav className="flex gap-2 overflow-x-auto">{tabs.map((t) => <button key={t} aria-pressed={tab === t} className={`btn-ghost shrink-0 ${tab === t ? '!bg-black text-white' : ''}`} onClick={() => setTab(t)}>{t}</button>)}</nav>
+      <header className="flex print:hidden items-center justify-between"><h1 className="text-xl">Admin</h1><button className="btn-ghost" onClick={signOut}>Sign out</button></header>
+      <nav className="flex print:hidden gap-2 overflow-x-auto">{tabs.map((t) => <button key={t} aria-pressed={tab === t} className={`btn-ghost shrink-0 ${tab === t ? '!bg-black text-white' : ''}`} onClick={() => setTab(t)}>{t}</button>)}</nav>
       {error && <p role="alert" className="card">{error}</p>}
-      {tab === 'Orders' && <Orders />}
+      {tab === 'Orders' && <Orders admin={admin} />}
+      {tab === 'Kitchen' && <Kitchen />}
+      {data && tab === 'Overview' && <Overview currency={data.restaurant.currency} tz={data.restaurant.timezone} />}
+      {data && tab === 'Stock' && <Stock d={data} reload={reload} />}
+      {tab === 'Team' && <Team me={user.id} />}
       {data && tab === 'Meals' && <Meals d={data} reload={reload} />}
       {data && tab === 'Add-ons' && <AddOns d={data} reload={reload} />}
       {data && tab === 'Delivery' && <Delivery d={data} reload={reload} />}
-      {tab === 'Reports' && data && <Reports currency={data.restaurant.currency} />}
+      {tab === 'Reports' && data && <Reports currency={data.restaurant.currency} tz={data.restaurant.timezone} />}
       {data && tab === 'Settings' && <Settings restaurant={data.restaurant} reload={reload} />}
     </div>
   );
@@ -59,23 +67,6 @@ function Dashboard({ user, signOut }: { user: User; signOut: () => void }) {
 type P = { d: Row; reload: () => void };
 const opts = (rows: Row[]): [number, string][] => rows.map((r) => [r.id, r.name]);
 const active: Field = { name: 'active', label: 'Enabled', type: 'bool', def: true };
-
-function Stock({ d, reload, productId, optionId }: P & { productId?: number; optionId?: number }) {
-  const row = d.stock.find((s: Row) => (productId ? s.productId === productId : s.optionId === optionId));
-  const [error, setError] = useState('');
-  async function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const v = String(new FormData(e.currentTarget).get('q'));
-    try { await api('/admin/stock', { method: 'PUT', body: { productId, optionId, quantity: v === '' ? null : Number(v) } }); setError(''); reload(); }
-    catch (err) { setError((err as Error).message); }
-  }
-  return (
-    <form onSubmit={save} className="my-2 flex flex-wrap items-center gap-2 text-sm">
-      <label>Stock (blank = unlimited) <input name="q" type="number" min={0} className="field !w-28" defaultValue={row?.quantity ?? ''} key={row?.quantity ?? 'none'} /></label>
-      <button className="btn-ghost">Set stock</button>{error && <span role="alert">{error}</span>}
-    </form>
-  );
-}
 
 function Meals({ d, reload }: P) {
   const [product, setProduct] = useState(0);
@@ -86,9 +77,9 @@ function Meals({ d, reload }: P) {
       <RecordList title="Categories" resource="categories" rows={d.categories} reload={reload} summary={(r) => r.name + (r.active ? '' : ' (off)')}
         fields={[{ name: 'name', label: 'Name', type: 'text' }, { name: 'sort', label: 'Order', type: 'number', def: 0 }, active]} />
       <RecordList title="Meals" resource="products" rows={d.products} reload={reload} summary={(r) => r.name + (r.active ? '' : ' (off)')}
-        extra={(r) => <Stock d={d} reload={reload} productId={r.id} />}
         fields={[{ name: 'name', label: 'Name', type: 'text' }, { name: 'categoryId', label: 'Category', type: 'select', numeric: true, options: opts(d.categories) },
           { name: 'description', label: 'Description' }, { name: 'prepMinutes', label: 'Prep minutes', type: 'number', optional: true }, { name: 'image', label: 'Photo', type: 'image' },
+          { name: 'sort', label: 'Order', type: 'number', def: 0 }, { name: 'dietary', label: 'Dietary tags (comma separated, e.g. vegetarian, halal)' }, { name: 'allergens', label: 'Allergens (leave blank if unknown)' },
           { name: 'featured', label: 'Featured', type: 'bool' }, { name: 'popular', label: 'Popular', type: 'bool' }, active]} />
       <label className="card block">Configure sizes and choices for
         <select className="field mt-1" value={product} onChange={(e) => setProduct(Number(e.target.value))}>
@@ -115,7 +106,6 @@ function AddOns({ d, reload }: P) {
       <RecordList title="Groups" resource="groups" rows={d.groups} reload={reload} summary={(r) => `${r.name} (${r.kind})`}
         fields={[{ name: 'name', label: 'Name', type: 'text' }, { name: 'kind', label: 'Type', type: 'select', options: [['side', 'Side'], ['drink', 'Drink'], ['sauce', 'Sauce']] }, { name: 'sort', label: 'Order', type: 'number', def: 0 }]} />
       <RecordList title="Options" resource="options" rows={d.options} reload={reload} summary={(r) => `${r.name}: ${money(r.price, c)}${r.active ? '' : ' (off)'}`}
-        extra={(r) => <Stock d={d} reload={reload} optionId={r.id} />}
         fields={[{ name: 'name', label: 'Name', type: 'text' }, { name: 'groupId', label: 'Group', type: 'select', numeric: true, options: opts(d.groups) }, { name: 'price', label: 'Extra price', type: 'money', def: 0 },
           { name: 'maxQty', label: 'Max per meal', type: 'number', def: 1 }, { name: 'image', label: 'Photo', type: 'image' }, active]} />
       <RecordList title="Sizes (for drinks and similar)" resource="variants" rows={d.variants} reload={reload}
@@ -134,7 +124,7 @@ function Delivery({ d, reload }: P) {
       <RecordList title="Promo codes" resource="promotions" rows={d.promotions} reload={reload} summary={(r) => `${r.code}: ${r.type === 'percent' ? `${r.value}%` : money(r.value, c)} (used ${r.used})`}
         fields={[{ name: 'code', label: 'Code', type: 'text' }, { name: 'type', label: 'Type', type: 'select', options: [['percent', 'Percent'], ['fixed', 'Fixed amount (in cents)']] },
           { name: 'value', label: 'Value', type: 'number' }, { name: 'minSubtotal', label: 'Minimum order', type: 'money', def: 0 }, { name: 'usageLimit', label: 'Usage limit', type: 'number', optional: true },
-          { name: 'expiresAt', label: 'Expires', type: 'date', optional: true }, active]} />
+          { name: 'expiresAt', label: 'Expires', type: 'date', optional: true }, { name: 'firstOrderOnly', label: 'First order only', type: 'bool' }, { name: 'advertise', label: 'Show on home page', type: 'bool' }, active]} />
     </div>
   );
 }

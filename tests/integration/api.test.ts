@@ -127,3 +127,137 @@ describe('shared rate limit store', () => {
     expect((await a.increment('ip')).totalHits).toBe(1);
   });
 });
+
+describe('integrity and accounts', () => {
+  const login = async (email: string, password: string) => {
+    const a = request.agent(app);
+    await a.post('/api/v1/auth/login').set(H).send({ email, password }).expect(200);
+    return a;
+  };
+  const place = async (extra: object = {}, agent: any = null) => {
+    const q = await post('/cart/validate', cart());
+    const body = order(q.body.data.total, extra);
+    const req = (agent ?? request(app)).post('/api/v1/orders').set({ ...H, 'idempotency-key': randomUUID() }).send(body);
+    return (await req.expect(201)).body.data;
+  };
+  const stock = async () => (await pool.query('select quantity from inventory where product_id=$1', [meal.id])).rows[0]?.quantity;
+  let admin: any;
+  beforeAll(async () => { admin = await login('admin@example.com', 'test-password-123'); await pool.query('delete from inventory'); });
+
+  it('restores only what an order reserved, and only once', async () => {
+    const untracked = await place();
+    await pool.query('insert into inventory (product_id, quantity) values ($1, 5)', [meal.id]);
+    const tracked = await place();
+    expect(await stock()).toBe(4);
+    const cancel = (id: number, reason?: string) => admin.patch(`/api/v1/admin/orders/${id}`).set(H).send({ status: 'cancelled', reason });
+    await cancel(tracked.order.id).expect(400); // reason required
+    await cancel(untracked.order.id, 'test').expect(200);
+    expect(await stock()).toBe(4);
+    await cancel(tracked.order.id, 'test').expect(200);
+    await cancel(tracked.order.id, 'again').expect(409);
+    expect(await stock()).toBe(5);
+    await admin.post('/api/v1/admin/stock/adjust').set(H).send({ productId: meal.id, delta: -99, reason: 'waste' }).expect(400);
+    const moves = (await admin.get('/api/v1/admin/stock/movements')).body.data;
+    expect(moves.slice(0, 2).map((m: any) => m.reason)).toEqual(['cancel', 'order']);
+  });
+
+  it('records payments once, refunds within limits and reports them apart', async () => {
+    const a = await place(), b = await place();
+    const pay = (id: number, reference?: string) => admin.post(`/api/v1/admin/orders/${id}/payment`).set(H).send({ reference });
+    await pay(a.order.id).expect(400);
+    await pay(a.order.id, 'QAB123').expect(200);
+    await pay(a.order.id, 'QAB999').expect(409);
+    await pay(b.order.id, 'qab123').expect(409); // code reuse
+    const refund = (amount: number, key = randomUUID()) => admin.post(`/api/v1/admin/orders/${a.order.id}/refunds`).set(H).send({ amount, reason: 'spilled', key });
+    const key = randomUUID();
+    await refund(1000, key).expect(200);
+    await refund(1000, key).expect(200); // replay, not a second refund
+    await refund(a.order.total).expect(400);
+    const r = (await admin.get('/api/v1/admin/reports')).body.data.totals;
+    expect(r.refunds).toBe(1000);
+    expect(r.outstanding).toBeGreaterThanOrEqual(b.order.total);
+    const csvRes = await admin.get('/api/v1/admin/reports/export.csv').expect(200);
+    expect(csvRes.text).toContain('Order value');
+  });
+
+  it('lets a failed payment be retried', async () => {
+    const o = await place();
+    const init = () => post('/payments/initialize', { orderId: o.order.id }, { 'x-order-token': o.token, 'idempotency-key': 'stable-key-1234567890' }).expect(200);
+    await init();
+    const raw = JSON.stringify({ reference: 'FAIL-1', orderNumber: o.order.number, amount: o.order.total, status: 'failed' });
+    await request(app).post('/api/v1/payments/webhook').set('content-type', 'application/json').set('x-signature', createHmac('sha256', 'test-secret').update(raw).digest('hex')).send(raw).expect(200);
+    await init();
+    const rows = (await pool.query('select status from payments where order_id=$1 order by id', [o.order.id])).rows.map((x) => x.status);
+    expect(rows).toEqual(['failed', 'failed', 'pending']);
+  });
+
+  it('keeps customers to their own data and ends sessions properly', async () => {
+    const reg = async (email: string) => { const a = request.agent(app); await a.post('/api/v1/auth/register').set(H).send({ name: 'Cust One', email, password: 'password-123' }).expect(201); return a; };
+    const one = await reg('one@example.com'), two = await reg('two@example.com');
+    const placed = await place({}, one);
+    expect((await one.get('/api/v1/account/orders')).body.data).toHaveLength(1);
+    expect((await one.get('/api/v1/account/addresses')).body.data[0].isDefault).toBe(true);
+    await two.get(`/api/v1/account/orders/${placed.order.id}`).expect(404);
+    await two.post(`/api/v1/account/orders/${placed.order.id}/cancel`).set(H).expect(404);
+    await one.get('/api/v1/admin/orders').expect(403);
+    const addr = (await one.get('/api/v1/account/addresses')).body.data[0];
+    await two.delete(`/api/v1/account/addresses/${addr.id}`).set(H).expect(200);
+    expect((await one.get('/api/v1/account/addresses')).body.data).toHaveLength(1);
+    await one.post(`/api/v1/account/orders/${placed.order.id}/cancel`).set(H).expect(200);
+
+    const other = await login('one@example.com', 'password-123');
+    await one.post('/api/v1/account/password').set(H).send({ current: 'password-123', next: 'password-456' }).expect(200);
+    expect((await other.get('/api/v1/account/orders')).status).toBe(401);
+
+    process.env.APP_URL = 'https://example.test';
+    const uid = (await admin.get('/api/v1/admin/users?q=one@')).body.data[0].id;
+    const link = (await admin.post(`/api/v1/admin/users/${uid}/reset-link`).set(H)).body.data.link;
+    const token = link.split('#')[1];
+    await post('/auth/reset', { token, password: 'password-789' }).expect(200);
+    await post('/auth/reset', { token, password: 'password-000' }).expect(400);
+    await admin.patch(`/api/v1/admin/users/${uid}`).set(H).send({ active: false }).expect(200);
+    await post('/auth/login', { email: 'one@example.com', password: 'password-789' }).expect(401);
+    const me = (await admin.get('/api/v1/auth/me')).body.data.id;
+    await admin.patch(`/api/v1/admin/users/${me}`).set(H).send({ role: 'staff' }).expect(409);
+  });
+
+  it('gives the kitchen no financial access', async () => {
+    await admin.post('/api/v1/admin/users').set(H).send({ name: 'Cook', email: 'k@example.com', password: 'kitchen-pass-1', role: 'kitchen' }).expect(200);
+    const k = await login('k@example.com', 'kitchen-pass-1');
+    const queue = (await k.get('/api/v1/admin/kitchen').expect(200)).body.data;
+    expect(JSON.stringify(queue)).not.toMatch(/total|phone|address|Price/);
+    await k.get('/api/v1/admin/orders').expect(403);
+    await k.get('/api/v1/admin/reports').expect(403);
+    await k.patch(`/api/v1/admin/kitchen/${queue[0].id}`).set(H).send({ status: 'preparing' }).expect(200);
+  });
+
+  it('enforces opening hours, collection and first-order codes, and logs unsent messages honestly', async () => {
+    const set = (body: object) => admin.patch('/api/v1/admin/settings').set(H).send(body).expect(200);
+    await set({ hours: Array(7).fill(null) });
+    expect((await post('/orders', order(1), { 'idempotency-key': randomUUID() })).body.error.code).toBe('CLOSED');
+    await set({ hours: null, pickupEnabled: true });
+    const quote = (await post('/cart/validate', { ...cart(), fulfilment: 'pickup', area: undefined })).body.data;
+    expect(quote.deliveryFee).toBe(0);
+    const p = await place({ fulfilment: 'pickup', area: '', address: '', expectedTotal: quote.total, phone: '0711 222 333' });
+    expect(p.order.fulfilment).toBe('pickup');
+    await pool.query("insert into promotions (code,type,value,first_order_only) values ('FIRST','percent',10,true)");
+    const again = await post('/cart/validate', { ...cart(), promoCode: 'FIRST', phone: '+254711222333' });
+    expect(again.body.data.promoError).toMatch(/first orders/);
+    const notes = (await pool.query('select distinct status from notifications')).rows.map((x) => x.status);
+    expect(notes).toEqual(['skipped']);
+  });
+
+  it('hides a sold meal instead of deleting it', async () => {
+    expect((await admin.delete(`/api/v1/admin/products/${meal.id}`).set(H)).body.data.archived).toBe(true);
+    expect((await request(app).get('/api/v1/menu')).body.data.products.some((x: any) => x.id === meal.id)).toBe(false);
+  });
+});
+
+describe('opening hours', () => {
+  it('handles overnight service in the restaurant time zone', async () => {
+    const { isOpen } = await import('../../shared/hours');
+    const h = Array(7).fill(null); h[5] = { open: '18:00', close: '02:00' }; // Friday
+    const at = (iso: string) => isOpen(h, 'Africa/Nairobi', new Date(iso));
+    expect([at('2027-01-01T16:00:00Z'), at('2027-01-01T22:30:00Z'), at('2027-01-01T23:30:00Z'), at('2027-01-01T12:00:00Z')]).toEqual([true, true, false, false]);
+  });
+});

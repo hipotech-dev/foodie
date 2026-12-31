@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { rulesFor } from '../../../shared/pricing';
 import { useMenu } from '../../store/menu';
+import { useCart } from '../../store/cart';
 import { Empty, Header, Price } from '../../components/ui';
 import { PlateView } from '../../components/food/PlateView';
 import { money } from '../../utils/money';
@@ -10,6 +11,7 @@ import { useDraft } from './draft';
 export default function PlateSelection() {
   const currency = useMenu((s) => s.menu)!.restaurant.currency;
   const { product, draft, update, query } = useDraft();
+  const { favorites, toggleFavorite } = useCart();
   if (!product?.available) return <Empty title="This meal is not available"><Link to="/menu" className="btn">Back to menu</Link></Empty>;
   const chosen = product.portions.find((p) => p.id === draft.portionId);
   const preview = chosen ?? product.portions[0];
@@ -21,6 +23,9 @@ export default function PlateSelection() {
           <PlateView product={product} portionId={preview.id} selections={draft.selections} />
           <h2 className="text-center text-2xl">{product.name}</h2>
           <p className="muted text-center">{product.description}</p>
+          {product.dietary && <p className="text-center text-sm font-medium">{product.dietary}</p>}
+          <p className="card mt-3 text-sm"><span className="font-medium">Allergens: </span>{product.allergens || 'Information not provided. Ask the restaurant before ordering if you have an allergy.'}</p>
+          <div className="mt-2 text-center"><button className="btn-ghost" aria-pressed={favorites.includes(product.id)} onClick={() => toggleFavorite(product.id)}>{favorites.includes(product.id) ? '♥ In favourites' : '♡ Add to favourites'}</button></div>
         </div>
         <div className="space-y-3">
           <fieldset className="space-y-3"><legend className="sr-only">Plate size</legend>

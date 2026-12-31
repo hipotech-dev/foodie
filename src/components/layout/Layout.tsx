@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useOutlet } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCart } from '../../store/cart';
 import { useMenu } from '../../store/menu';
+import { useAuth } from '../../store/auth';
 import { ErrorState, Loading } from '../ui';
 
 const Bag = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M5 8h14l-1 12H6L5 8zM9 8V6a3 3 0 016 0v2" /></svg>;
@@ -13,6 +14,8 @@ export function Layout() {
   const { pathname } = useLocation();
   const outlet = useOutlet();
   const [online, setOnline] = useState(navigator.onLine);
+  const loadUser = useAuth((s) => s.load);
+  useEffect(() => { loadUser(); }, [loadUser]);
   useEffect(() => {
     load();
     const sync = () => { setOnline(navigator.onLine); if (navigator.onLine) load(); };
@@ -27,8 +30,9 @@ export function Layout() {
     <>
       <a href="#main" className="sr-only focus:not-sr-only">Skip to content</a>
       <nav className="mx-auto hidden max-w-6xl items-center gap-8 px-8 pt-6 md:flex" aria-label="Main">
-        <Link to="/" className="mr-auto text-xl font-medium">{menu?.restaurant.name}</Link>
+        <Link to="/" className="mr-auto flex items-center gap-2 text-xl font-medium">{menu?.restaurant.logo && <img src={menu.restaurant.logo} alt="" className="h-9 w-9 rounded-full object-cover" />}{menu?.restaurant.name}</Link>
         <NavLink to="/menu">Menu</NavLink>
+        <NavLink to="/account">Account</NavLink>
         <NavLink to="/bag" className="flex items-center gap-2"><Bag /> Bag ({count})</NavLink>
       </nav>
       {!online && <div role="alert" className="bg-black py-2 text-center text-sm text-white">You are offline. Your bag is saved.</div>}

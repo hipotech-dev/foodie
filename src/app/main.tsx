@@ -25,6 +25,8 @@ const router = createBrowserRouter([
     { path: '/bag', element: page(() => import('../pages/Cart/Cart')) },
     { path: '/checkout', element: page(() => import('../pages/Checkout/Checkout')) },
     { path: '/order/:id', element: page(() => import('../pages/OrderTracking/OrderTracking')) },
+    { path: '/account', element: page(() => import('../pages/Account/Account')) },
+    { path: '/reset', element: page(() => import('../pages/Account/Reset')) },
     { path: '*', element: <Empty title="Page not found"><Link to="/" className="btn">Home</Link></Empty> },
   ] },
 ]);

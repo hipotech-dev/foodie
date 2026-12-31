@@ -6,7 +6,7 @@ export interface Rule { portionId: number | null; groupId: number; min: number; 
 export interface Portion { id: number; name: string; description: string; serving: string; price: number; fill: number }
 export interface Product {
   id: number; categoryId: number; name: string; description: string; image: string | null; prepMinutes: number | null;
-  featured: boolean; popular: boolean; available: boolean; portions: Portion[]; rules: Rule[]; groups: Group[];
+  featured: boolean; popular: boolean; available: boolean; dietary?: string; allergens?: string; portions: Portion[]; rules: Rule[]; groups: Group[];
 }
 export interface Selection { optionId: number; variantId?: number; qty: number }
 export interface LineConfig { productId: number; portionId: number; selections: Selection[]; quantity: number }
@@ -19,5 +19,7 @@ export interface Restaurant {
   name: string; tagline: string; currency: string; heroImage: string | null; acceptingOrders: boolean;
   paymentMethods: string[]; mobileMoneyInstructions: string;
   areas: { area: string; fee: number; etaMinutes: number | null }[];
+  open: boolean; pickupEnabled: boolean; phone: string; email: string; address: string; logo: string | null;
+  promotions: { code: string; type: 'percent' | 'fixed'; value: number; minSubtotal: number; firstOrderOnly: boolean }[];
 }
 export interface Menu { restaurant: Restaurant; categories: { id: number; name: string }[]; products: Product[] }

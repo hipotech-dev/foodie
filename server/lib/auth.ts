@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, lt } from 'drizzle-orm';
 import { db, schema as s } from '../db/index.js';
 import { env } from './env.js';
 import { HttpError } from './http.js';
@@ -13,15 +13,16 @@ export const orderToken = (orderId: number) => hmac(env.appSecret, `order:${orde
 const TTL = 7 * 24 * 3600 * 1000;
 export async function startSession(res: Response, userId: number) {
   const token = randomBytes(32).toString('hex');
+  await db.delete(s.sessions).where(lt(s.sessions.expiresAt, new Date()));
   await db.insert(s.sessions).values({ tokenHash: sha256(token), userId, expiresAt: new Date(Date.now() + TTL) });
   res.cookie('sid', token, { httpOnly: true, sameSite: 'strict', secure: env.prod, maxAge: TTL });
 }
 export async function currentUser(req: Request) {
   const token = req.cookies?.sid;
   if (!token) return null;
-  const [row] = await db.select({ id: s.users.id, name: s.users.name, email: s.users.email, role: s.users.role })
+  const [row] = await db.select({ id: s.users.id, name: s.users.name, email: s.users.email, role: s.users.role, phone: s.users.phone })
     .from(s.sessions).innerJoin(s.users, eq(s.users.id, s.sessions.userId))
-    .where(and(eq(s.sessions.tokenHash, sha256(token)), gt(s.sessions.expiresAt, new Date())));
+    .where(and(eq(s.sessions.tokenHash, sha256(token)), gt(s.sessions.expiresAt, new Date()), eq(s.users.active, true)));
   return row ?? null;
 }
 export const requireRole = (...roles: string[]) => (req: Request, res: Response, next: NextFunction) => {

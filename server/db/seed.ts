@@ -45,6 +45,7 @@ export async function seed(adminPassword: string, adminEmail = 'admin@example.co
 }
 
 if (process.argv[1]?.endsWith('seed.ts')) {
+  if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== 'production' && !process.env.ALLOW_PREVIEW_MIGRATE) process.exit(0);
   const given = process.env.ADMIN_PASSWORD;
   // Hosted builds keep logs, so never generate or print a password there.
   if (process.env.VERCEL && (!given || given.length < 10)) {

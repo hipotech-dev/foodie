@@ -79,7 +79,10 @@ export function RecordList({ title, resource, fields, rows, summary, reload, fix
   const [error, setError] = useState('');
   const saved = () => { setEditing(null); reload(); };
   async function remove() {
-    try { await api(`/admin/${resource}/${removing!.id}`, { method: 'DELETE' }); setError(''); reload(); }
+    try {
+      const r = await api<{ archived?: boolean }>(`/admin/${resource}/${removing!.id}`, { method: 'DELETE' });
+      setError(r.archived ? 'This appears on past orders, so it was hidden rather than deleted.' : ''); reload();
+    }
     catch (e) { setError((e as Error).message); }
     setRemoving(null);
   }

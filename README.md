@@ -38,26 +38,45 @@ Run `npx playwright install chromium` once first.
     src/        pages, components, animations, stores
     drizzle/    SQL migrations
 
+## Roles
+- **admin**: everything.
+- **staff**: orders, payment confirmation and the kitchen. No refunds, reports, menu or settings.
+- **kitchen**: the kitchen screen only. No prices, phone numbers or addresses.
+
 ## API (/api/v1)
-GET restaurants, menu, categories, products/:id, products/:id/customizations
-POST cart/validate, orders (Idempotency-Key), payments/initialize, payments/webhook
-GET orders/:id, orders/:id/status (x-order-token)
-POST auth/register, auth/login, auth/logout; GET auth/me, customer/orders
-/admin/*: orders (staff or admin); catalogue, stock, upload, settings, users, reports (admin)
+Public: GET restaurants, menu, categories, products/:id, products/:id/customizations.
+Ordering: POST cart/validate, orders (Idempotency-Key), orders/:id/cancel, payments/initialize, payments/webhook;
+GET orders/:id, orders/:id/status (x-order-token).
+Auth: POST auth/register, auth/login, auth/logout, auth/forgot, auth/reset; GET auth/me.
+Account: PATCH account; POST account/password; GET/POST/DELETE account/addresses; GET account/orders; POST account/orders/:id/cancel.
+Admin: /admin/kitchen; /admin/orders and payment confirmation (staff); overview, reports, CSV export, refunds, stock, users, catalogue and settings (admin).
 Writes need the header `x-requested-with: platepack` (except the webhook).
 
 ## Payments
-Cash and manual mobile money work: staff confirm receipt in Admin. No payment gateway is connected.
+Cash and manual mobile money work: staff confirm receipt in Admin (a reference is required for mobile money).
+Refunds are records of money already returned; the app does not move money. No payment gateway is connected.
 A gateway adapter must call payments/webhook with an `x-signature` header
 (HMAC-SHA256 of the raw body using PAYMENT_WEBHOOK_SECRET) and body
 `{ "reference", "orderNumber", "amount" (cents), "status": "paid" | "failed" }`.
 
+## Messages (optional)
+Without these, order messages are recorded as "not sent" and password reset email is unavailable
+(an admin can create a reset link under Team).
+- Email (Resend): `RESEND_API_KEY`, `EMAIL_FROM`
+- SMS (Africa's Talking): `AT_API_KEY`, `AT_USERNAME`
+- `APP_URL`: your site address, used in reset links (Vercel fills this in for production).
+
+Both providers are untested against live accounts. Phone numbers starting with 0 are treated as Kenyan (+254).
+"Sent" means the provider accepted the message, not that it was delivered.
+
+## Upgrading
+Migrations are additive. Vercel preview builds skip migrations unless `ALLOW_PREVIEW_MIGRATE` is set, so give
+previews their own database before testing this version there. Back up the database before upgrading production.
+Orders placed before stock movements were recorded return no stock when cancelled; adjust those counts by hand.
+
 ## Not done yet
-- Food photography: upload in Admin (Meals, Add-ons, Settings).
-- Live payment provider (for example M-Pesa STK push).
-- Customer sign-in screens and server-side cart sync (the account API exists).
-- Without a Blob store (Docker, local), images are on local disk. Redis is not used.
-- Hosting, HTTPS and off-site backups.
-- Single restaurant and kitchen.
+- Live payment provider (for example M-Pesa STK push) and automatic payment expiry.
+- Push updates: order screens poll every 8 to 15 seconds instead.
+- Assigning orders to staff, a "delivery failed" status, customer-specific promotions, loyalty, reviews, multiple branches.
+- Food photography: upload in Admin.
 - Testing on real iPhone, Android, Firefox, Safari and tablets.
-- Order numbers and daily reports use UTC dates.

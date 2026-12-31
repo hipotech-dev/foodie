@@ -15,6 +15,13 @@
       "when": 1798618180186,
       "tag": "0001_lethal_morlun",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798635654919,
+      "tag": "0002_fluffy_killer_shrike",
+      "breakpoints": true
     }
   ]
 }
